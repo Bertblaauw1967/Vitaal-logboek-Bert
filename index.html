@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08110d">
-<meta name="app-version" content="0.9.7">
+<meta name="app-version" content="0.9.8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mijn LeefRitme">
@@ -354,7 +354,7 @@ a{color:#d4d8b5}
 </style>
 
 <script>
-const LEEFKRACHT_VERSION = "0.9.7";
+const LEEFKRACHT_VERSION = "0.9.8";
 document.addEventListener("DOMContentLoaded",()=>{
   const meta=document.querySelector('meta[name="app-version"]');
   if(meta) meta.setAttribute("content",LEEFKRACHT_VERSION);
@@ -7560,6 +7560,95 @@ body.mlr-home-edit #home [data-tile-key]{
   flex:0 0 auto!important;
 }
 </style>
+
+<style id="mijn-leefritme-098-document-viewer">
+#lkDocumentViewer{
+  position:fixed;
+  inset:0;
+  z-index:99999;
+  display:none;
+  background:rgba(4,9,6,.96);
+  color:#F2F0E8;
+}
+#lkDocumentViewer.isOpen{display:flex}
+#lkDocumentViewer .docViewerShell{
+  position:relative;
+  width:100%;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));
+  box-sizing:border-box;
+}
+#lkDocumentViewer .docViewerTop{
+  flex:0 0 auto;
+  min-height:64px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding-right:76px;
+}
+#lkDocumentViewer .docViewerTitle{
+  font-size:20px;
+  line-height:1.2;
+  font-weight:800;
+  color:#F2F0E8;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#lkDocumentViewer .docViewerClose{
+  position:fixed;
+  top:max(16px,env(safe-area-inset-top));
+  right:16px;
+  z-index:100001;
+  width:56px;
+  height:56px;
+  border-radius:18px;
+  border:1px solid rgba(240,236,220,.16);
+  background:linear-gradient(135deg,#9aae72,#687a4f);
+  color:#101510;
+  font-size:36px;
+  line-height:1;
+  display:grid;
+  place-items:center;
+  box-shadow:0 12px 24px rgba(0,0,0,.24);
+}
+#lkDocumentViewer .docViewerBody{
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:10px 0 0;
+}
+#lkDocumentViewer img{
+  display:block;
+  max-width:100%;
+  max-height:100%;
+  width:auto;
+  height:auto;
+  object-fit:contain;
+  border-radius:14px;
+}
+#lkDocumentViewer iframe{
+  width:100%;
+  height:100%;
+  border:0;
+  border-radius:14px;
+  background:#fff;
+}
+#lkDocumentViewer .docViewerMessage{
+  max-width:520px;
+  text-align:center;
+  line-height:1.55;
+  color:#F2F0E8;
+}
+body.lkViewerOpen{overflow:hidden!important}
+</style>
+
 </head>
 <body>
 <main class="app">
@@ -8072,7 +8161,7 @@ body.mlr-home-edit #home [data-tile-key]{
     </button>
   </div>
 
-  <div class="moreVersionFooter" aria-label="App-versie">Mijn LeefRitme · versie 0.9.7</div>
+  <div class="moreVersionFooter" aria-label="App-versie">Mijn LeefRitme · versie 0.9.8</div>
 
   <div class="moreGroupLabel">Persoonlijk</div>
 
@@ -8209,7 +8298,7 @@ body.mlr-home-edit #home [data-tile-key]{
     <div class="label">Over Mijn LeefRitme</div>
 
     <div class="aboutRows">
-      <div><span>Versie</span><strong id="aboutVersion">0.9.7</strong></div>
+      <div><span>Versie</span><strong id="aboutVersion">0.9.8</strong></div>
       <div><span>Ontwikkelaar</span><strong>Mijn LeefRitme</strong></div>
       <div><span>Privacyverklaring</span><strong>Beschikbaar</strong></div>
       <div><span>Gebruiksvoorwaarden</span><strong>Beschikbaar</strong></div>
@@ -9163,11 +9252,60 @@ async function lkRenderDocuments(){
     </div>`).join('');
   }catch(e){host.innerHTML='<div class="card docsEmpty">Documenten konden niet worden geladen.</div>';}
 }
+let lkDocumentViewerObjectUrl=null;
+
+function lkCloseDocumentViewer(){
+  const viewer=document.getElementById('lkDocumentViewer');
+  const body=document.getElementById('lkDocumentViewerBody');
+  if(viewer){
+    viewer.classList.remove('isOpen');
+    viewer.setAttribute('aria-hidden','true');
+  }
+  if(body) body.innerHTML='';
+  document.body.classList.remove('lkViewerOpen');
+  if(lkDocumentViewerObjectUrl){
+    try{URL.revokeObjectURL(lkDocumentViewerObjectUrl)}catch(e){}
+    lkDocumentViewerObjectUrl=null;
+  }
+}
+
 async function lkOpenDocument(id){
-  const docs=await lkDocsAll(),d=docs.find(x=>Number(x.id)===Number(id));if(!d||!d.blob)return;
-  const url=URL.createObjectURL(d.blob);
-  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  const docs=await lkDocsAll();
+  const d=docs.find(x=>Number(x.id)===Number(id));
+  if(!d||!d.blob) throw new Error('Document niet gevonden');
+
+  const viewer=document.getElementById('lkDocumentViewer');
+  const body=document.getElementById('lkDocumentViewerBody');
+  const title=document.getElementById('lkDocumentViewerTitle');
+  if(!viewer||!body) throw new Error('Documentviewer niet beschikbaar');
+
+  lkCloseDocumentViewer();
+  if(title) title.textContent=d.title||d.fileName||'Document';
+
+  const mime=(d.mime||d.blob.type||'').toLowerCase();
+
+  if(mime.startsWith('image/')){
+    const dataUrl=await lkDocFileToDataUrl(d.blob);
+    const img=document.createElement('img');
+    img.src=dataUrl;
+    img.alt=d.title||d.fileName||'Opgeslagen foto';
+    body.appendChild(img);
+  }else if(mime==='application/pdf' || String(d.fileName||'').toLowerCase().endsWith('.pdf')){
+    lkDocumentViewerObjectUrl=URL.createObjectURL(d.blob);
+    const frame=document.createElement('iframe');
+    frame.src=lkDocumentViewerObjectUrl;
+    frame.title=d.title||d.fileName||'PDF-document';
+    body.appendChild(frame);
+  }else{
+    const msg=document.createElement('div');
+    msg.className='docViewerMessage';
+    msg.textContent='Dit bestandstype kan niet direct in de app worden weergegeven.';
+    body.appendChild(msg);
+  }
+
+  viewer.classList.add('isOpen');
+  viewer.setAttribute('aria-hidden','false');
+  document.body.classList.add('lkViewerOpen');
 }
 function lkPrepareDocument(file){
   if(!file)return;
@@ -9210,6 +9348,13 @@ document.addEventListener('click',e=>{
   const open=e.target.closest('[data-doc-open]');if(open){e.preventDefault();lkOpenDocument(open.dataset.docOpen).catch(()=>alert('Document kon niet worden geopend.'));return;}
   const del=e.target.closest('[data-doc-delete]');if(del){e.preventDefault();if(confirm('Dit document verwijderen?'))lkDocDelete(Number(del.dataset.docDelete)).then(lkRenderDocuments);return;}
 });
+
+document.addEventListener('click',e=>{
+  if(e.target.closest('#lkDocumentViewerClose')){e.preventDefault();lkCloseDocumentViewer();return;}
+  if(e.target.id==='lkDocumentViewer'){lkCloseDocumentViewer();}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')lkCloseDocumentViewer();});
+
 document.addEventListener('DOMContentLoaded',lkInitDocuments);
 window.addEventListener('pageshow',lkInitDocuments);
 
@@ -11654,7 +11799,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
   window.addEventListener('load', async function(){
     try{
-      const reg = await navigator.serviceWorker.register('./sw.js?v=0.9.7', {
+      const reg = await navigator.serviceWorker.register('./sw.js?v=0.9.8', {
         scope: './',
         updateViaCache: 'none'
       });
@@ -13145,5 +13290,16 @@ document.addEventListener('DOMContentLoaded', function(){
   window.MijnLeefRitmeDashboard={read,apply,setEditMode,addToHome,removeFromHome};
 })();
 </script>
+
+<div id="lkDocumentViewer" aria-hidden="true">
+  <div class="docViewerShell">
+    <div class="docViewerTop">
+      <div id="lkDocumentViewerTitle" class="docViewerTitle">Document</div>
+    </div>
+    <button type="button" id="lkDocumentViewerClose" class="docViewerClose" aria-label="Sluiten">×</button>
+    <div id="lkDocumentViewerBody" class="docViewerBody"></div>
+  </div>
+</div>
+
 </body>
 </html>
